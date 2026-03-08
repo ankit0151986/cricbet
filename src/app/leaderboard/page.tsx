@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 interface LeaderboardUser {
   id: string;
@@ -13,21 +13,41 @@ interface LeaderboardUser {
 
 export default function LeaderboardPage() {
   const { data: session, status: authStatus } = useSession();
+  const router = useRouter();
   const [users, setUsers] = useState<LeaderboardUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") redirect("/login");
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (authStatus === "authenticated") {
       fetch("/api/leaderboard")
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to load leaderboard");
+          return r.json();
+        })
         .then(setUsers)
+        .catch((err) => setError(err.message))
         .finally(() => setLoading(false));
     }
-  }, [authStatus]);
+  }, [authStatus, router]);
 
   if (authStatus === "loading" || loading) {
     return <div className="py-12 text-center text-zinc-500">Loading...</div>;
+  }
+
+  if (error) {
+    return (
+      <div className="py-12 text-center">
+        <p className="text-red-500">{error}</p>
+        <button onClick={() => window.location.reload()} className="mt-2 text-emerald-600 hover:underline">
+          Retry
+        </button>
+      </div>
+    );
   }
 
   return (

@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 interface Match {
   id: string;
@@ -19,19 +19,31 @@ interface Match {
 
 export default function AdminPage() {
   const { data: session, status: authStatus } = useSession();
+  const router = useRouter();
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") redirect("/login");
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (authStatus === "authenticated") {
-      if (session?.user.role !== "ADMIN") redirect("/");
+      if (session?.user?.role !== "ADMIN") {
+        router.push("/");
+        return;
+      }
       fetch("/api/matches")
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to load matches");
+          return r.json();
+        })
         .then(setMatches)
+        .catch((err) => setError(err.message))
         .finally(() => setLoading(false));
     }
-  }, [authStatus, session]);
+  }, [authStatus, session, router]);
 
   if (authStatus === "loading" || loading) {
     return <div className="py-12 text-center text-zinc-500">Loading...</div>;

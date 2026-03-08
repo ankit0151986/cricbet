@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CricBet - Cricket Predictions",
-  description: "Predict cricket match outcomes with your society",
+  title: "Heritage One Cricket Club",
+  description: "Heritage One society's internal cricket prediction platform for entertainment",
 };
 
 export default function RootLayout({

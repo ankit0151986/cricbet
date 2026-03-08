@@ -1,8 +1,8 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useState } from "react";
-import { useRouter, redirect } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 interface CategoryForm {
   question: string;
@@ -21,8 +21,13 @@ export default function NewMatchPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (authStatus === "unauthenticated") redirect("/login");
-  if (authStatus === "authenticated" && session?.user.role !== "ADMIN") redirect("/");
+  useEffect(() => {
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+    } else if (authStatus === "authenticated" && session?.user?.role !== "ADMIN") {
+      router.push("/");
+    }
+  }, [authStatus, session, router]);
 
   const addCategory = () => {
     setCategories([...categories, { question: "", options: ["", ""] }]);

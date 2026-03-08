@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 interface Match {
   id: string;
@@ -18,6 +18,8 @@ interface Match {
     options: {
       id: string;
       label: string;
+      isWinner: boolean;
+      totalBets: number;
       totalPool: number;
     }[];
   }[];
@@ -25,21 +27,41 @@ interface Match {
 
 export default function MatchesPage() {
   const { status: authStatus } = useSession();
+  const router = useRouter();
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") redirect("/login");
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (authStatus === "authenticated") {
       fetch("/api/matches")
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to load matches");
+          return r.json();
+        })
         .then(setMatches)
+        .catch((err) => setError(err.message))
         .finally(() => setLoading(false));
     }
-  }, [authStatus]);
+  }, [authStatus, router]);
 
   if (authStatus === "loading" || loading) {
     return <div className="py-12 text-center text-zinc-500">Loading...</div>;
+  }
+
+  if (error) {
+    return (
+      <div className="py-12 text-center">
+        <p className="text-red-500">{error}</p>
+        <button onClick={() => window.location.reload()} className="mt-2 text-emerald-600 hover:underline">
+          Retry
+        </button>
+      </div>
+    );
   }
 
   const statusOrder = { UPCOMING: 0, LIVE: 1, COMPLETED: 2, SETTLED: 3 };

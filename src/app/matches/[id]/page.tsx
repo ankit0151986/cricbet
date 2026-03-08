@@ -1,8 +1,8 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
-import { useParams, redirect } from "next/navigation";
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 
 interface MatchDetail {
   id: string;
@@ -28,24 +28,33 @@ interface MatchDetail {
 export default function MatchDetailPage() {
   const { data: session, status: authStatus, update: updateSession } = useSession();
   const params = useParams();
+  const router = useRouter();
   const [match, setMatch] = useState<MatchDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [betAmounts, setBetAmounts] = useState<Record<string, string>>({});
   const [betting, setBetting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const fetchMatch = () => {
+  const fetchMatch = useCallback(() => {
     fetch(`/api/matches/${params.id}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to load match");
+        return r.json();
+      })
       .then(setMatch)
+      .catch((err) => setFetchError(err.message))
       .finally(() => setLoading(false));
-  };
+  }, [params.id]);
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") redirect("/login");
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (authStatus === "authenticated") fetchMatch();
-  }, [authStatus, params.id]);
+  }, [authStatus, params.id, fetchMatch, router]);
 
   const placeBet = async (optionId: string) => {
     const amount = parseInt(betAmounts[optionId] || "0");
@@ -78,6 +87,17 @@ export default function MatchDetailPage() {
 
   if (authStatus === "loading" || loading) {
     return <div className="py-12 text-center text-zinc-500">Loading...</div>;
+  }
+
+  if (fetchError) {
+    return (
+      <div className="py-12 text-center">
+        <p className="text-red-500">{fetchError}</p>
+        <button onClick={() => window.location.reload()} className="mt-2 text-emerald-600 hover:underline">
+          Retry
+        </button>
+      </div>
+    );
   }
 
   if (!match) {

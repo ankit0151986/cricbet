@@ -3,7 +3,7 @@
 import { useSession } from "next-auth/react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 interface Bet {
   id: string;
@@ -27,21 +27,41 @@ interface Bet {
 
 export default function DashboardPage() {
   const { data: session, status } = useSession();
+  const router = useRouter();
   const [bets, setBets] = useState<Bet[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (status === "unauthenticated") redirect("/login");
+    if (status === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (status === "authenticated") {
       fetch("/api/bets/my")
-        .then((r) => r.json())
+        .then((r) => {
+          if (!r.ok) throw new Error("Failed to load bets");
+          return r.json();
+        })
         .then(setBets)
+        .catch((err) => setError(err.message))
         .finally(() => setLoading(false));
     }
-  }, [status]);
+  }, [status, router]);
 
   if (status === "loading" || loading) {
     return <div className="py-12 text-center text-zinc-500">Loading...</div>;
+  }
+
+  if (error) {
+    return (
+      <div className="py-12 text-center">
+        <p className="text-red-500">{error}</p>
+        <button onClick={() => window.location.reload()} className="mt-2 text-emerald-600 hover:underline">
+          Retry
+        </button>
+      </div>
+    );
   }
 
   const pendingBets = bets.filter((b) => b.status === "PENDING");

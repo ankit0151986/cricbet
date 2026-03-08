@@ -46,9 +46,19 @@ export async function settleCategory(categoryId: string, winnerOptionId: string)
         });
       }
     } else {
-      // Pay winners proportionally
-      for (const bet of winnerBets) {
-        const payout = Math.floor((bet.amount / winnerPool) * totalPool);
+      // Pay winners proportionally, distributing remainder to largest bettor
+      const payouts = winnerBets.map((bet) => ({
+        bet,
+        payout: Math.floor((bet.amount / winnerPool) * totalPool),
+      }));
+      const totalPaid = payouts.reduce((sum, p) => sum + p.payout, 0);
+      const remainder = totalPool - totalPaid;
+      if (remainder > 0 && payouts.length > 0) {
+        payouts.sort((a, b) => b.bet.amount - a.bet.amount);
+        payouts[0].payout += remainder;
+      }
+
+      for (const { bet, payout } of payouts) {
         await tx.bet.update({
           where: { id: bet.id },
           data: { status: "WON", payout },
@@ -83,11 +93,11 @@ export async function settleCategory(categoryId: string, winnerOptionId: string)
       include: { categories: true },
     });
 
-    if (match && match.categories.every((c) => c.status === "SETTLED" || (c.id === categoryId))) {
-      const allSettled = match.categories.every(
-        (c) => c.status === "SETTLED" || c.id === categoryId
+    if (match) {
+      const allDone = match.categories.every(
+        (c) => c.status === "SETTLED" || c.status === "CANCELLED" || c.id === categoryId
       );
-      if (allSettled) {
+      if (allDone) {
         await tx.match.update({
           where: { id: match.id },
           data: { status: "SETTLED" },
@@ -111,6 +121,9 @@ export async function cancelCategory(categoryId: string) {
     });
 
     if (!category) throw new Error("Category not found");
+    if (category.status === "SETTLED" || category.status === "CANCELLED") {
+      throw new Error("Category already settled or cancelled");
+    }
 
     const allBets = category.options.flatMap((o) => o.bets);
 

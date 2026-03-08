@@ -14,6 +14,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid bet" }, { status: 400 });
   }
 
+  if (!Number.isInteger(amount)) {
+    return NextResponse.json({ error: "Bet amount must be a whole number" }, { status: 400 });
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       // Get option with category and match
@@ -30,26 +34,27 @@ export async function POST(req: NextRequest) {
       if (option.category.status !== "OPEN") throw new Error("Betting is closed for this category");
       if (new Date() >= option.category.match.startTime) throw new Error("Match has already started");
 
-      // Check user credits
-      const user = await tx.user.findUnique({ where: { id: session.user.id } });
-      if (!user) throw new Error("User not found");
-      if (user.credits < amount) throw new Error("Insufficient credits");
-
-      // Deduct credits and create bet
-      await tx.user.update({
-        where: { id: user.id },
+      // Atomically deduct credits with a WHERE guard to prevent race conditions
+      const result = await tx.user.updateMany({
+        where: { id: session.user.id, credits: { gte: amount } },
         data: { credits: { decrement: amount } },
       });
+      if (result.count === 0) throw new Error("Insufficient credits");
 
       const bet = await tx.bet.create({
         data: {
-          userId: user.id,
+          userId: session.user.id,
           optionId,
           amount,
         },
       });
 
-      return { bet, newCredits: user.credits - amount };
+      const updatedUser = await tx.user.findUnique({
+        where: { id: session.user.id },
+        select: { credits: true },
+      });
+
+      return { bet, newCredits: updatedUser?.credits ?? 0 };
     });
 
     return NextResponse.json(result, { status: 201 });

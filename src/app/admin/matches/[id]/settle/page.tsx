@@ -1,8 +1,8 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useEffect, useState } from "react";
-import { useParams, redirect, useRouter } from "next/navigation";
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useRouter } from "next/navigation";
 
 interface MatchDetail {
   id: string;
@@ -32,20 +32,30 @@ export default function SettleMatchPage() {
   const [settling, setSettling] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const fetchMatch = () => {
+  const fetchMatch = useCallback(() => {
     fetch(`/api/matches/${params.id}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed to load match");
+        return r.json();
+      })
       .then(setMatch)
+      .catch(() => setMessage("Error loading match details"))
       .finally(() => setLoading(false));
-  };
+  }, [params.id]);
 
   useEffect(() => {
-    if (authStatus === "unauthenticated") redirect("/login");
+    if (authStatus === "unauthenticated") {
+      router.push("/login");
+      return;
+    }
     if (authStatus === "authenticated") {
-      if (session?.user.role !== "ADMIN") redirect("/");
+      if (session?.user?.role !== "ADMIN") {
+        router.push("/");
+        return;
+      }
       fetchMatch();
     }
-  }, [authStatus, session, params.id]);
+  }, [authStatus, session, params.id, fetchMatch, router]);
 
   const settle = async (categoryId: string, winnerOptionId: string) => {
     setSettling(categoryId);
