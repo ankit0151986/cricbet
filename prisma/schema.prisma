@@ -1,0 +1,125 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  credits       Int       @default(1000)
+  role          Role      @default(USER)
+  bets          Bet[]
+  accounts      Account[]
+  sessions      Session[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model Match {
+  id          String      @id @default(cuid())
+  title       String
+  description String?
+  startTime   DateTime
+  status      MatchStatus @default(UPCOMING)
+  categories  Category[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  SETTLED
+}
+
+model Category {
+  id        String         @id @default(cuid())
+  matchId   String
+  match     Match          @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  question  String
+  status    CategoryStatus @default(OPEN)
+  options   Option[]
+  createdAt DateTime       @default(now())
+}
+
+enum CategoryStatus {
+  OPEN
+  LOCKED
+  SETTLED
+  CANCELLED
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  label      String
+  isWinner   Boolean  @default(false)
+  bets       Bet[]
+}
+
+model Bet {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  optionId  String
+  option    Option    @relation(fields: [optionId], references: [id])
+  amount    Int
+  payout    Int?
+  status    BetStatus @default(PENDING)
+  createdAt DateTime  @default(now())
+}
+
+enum BetStatus {
+  PENDING
+  WON
+  LOST
+  REFUNDED
+}
